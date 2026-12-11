@@ -55,7 +55,10 @@ class DemoFlowTest {
         val partial = label.endsWith("…")
         val t = label.removeSuffix("…")
         dumpOnFail(t) { rule.waitUntil(20_000) { rule.onAllNodesWithText(t, substring = partial).fetchSemanticsNodes().isNotEmpty() } }
-        rule.onAllNodesWithText(t, substring = partial)[0].performClick()
+        val node = rule.onAllNodesWithText(t, substring = partial)[0]
+        // item di luar layar (mis. menu samping yang panjang) digulir dulu agar ketukan mengenai
+        runCatching { node.performScrollTo() }
+        node.performClick()
         pause(delay)
     }
 
