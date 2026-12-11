@@ -64,6 +64,8 @@ class DemoFlowTest {
 
     @Test fun alurUtama() {
         pause(2000)
+        // tawaran ikon layar utama muncul sekali di awal
+        if (rule.onAllNodesWithText("Nanti saja").fetchSemanticsNodes().isNotEmpty()) tap("Nanti saja", 1200)
         waitText("Selamat datang")
         shot("pertama-dibuka")
         tap("Isi data contoh (Kedai Nusantara)", 2500)

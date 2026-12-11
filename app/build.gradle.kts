@@ -17,8 +17,8 @@ android {
         applicationId = "com.jnuspro.kasir"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.1"
+        versionCode = 4
+        versionName = "1.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LICENSE_PUBLIC_KEY", "\"$licensePublicKey\"")
         buildConfigField("boolean", "IS_DEV_LICENSE_KEY", (licensePublicKey == devLicensePublicKey).toString())

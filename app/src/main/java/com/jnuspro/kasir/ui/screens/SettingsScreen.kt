@@ -221,6 +221,8 @@ fun SettingsScreen() {
 
         SectionCard("Data") {
             OutlinedButton(onClick = { confirmSeed = true }) { Text("Isi data contoh (Kedai Nusantara)") }
+            val ctxH = LocalContext.current
+            if (com.jnuspro.kasir.util.HomeShortcut.supported(ctxH)) OutlinedButton(onClick = { com.jnuspro.kasir.util.HomeShortcut.request(ctxH) }) { Text("Tambahkan ikon ke layar utama HP") }
             Text("Backup & pulihkan database terenkripsi dan PIN karyawan hadir di fase berikutnya.", color = Muted, style = MaterialTheme.typography.bodySmall)
             Text("Versi ${BuildConfig.VERSION_NAME}", color = Muted, style = MaterialTheme.typography.bodySmall)
         }

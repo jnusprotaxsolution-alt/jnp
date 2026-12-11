@@ -115,9 +115,14 @@ fun KasirRoot() {
     val background = remember(brandVer) { c.branding.load(Branding.Kind.BACKGROUND)?.asImageBitmap() }
     val logo = remember(brandVer) { c.branding.load(Branding.Kind.LOGO, 200)?.asImageBitmap() }
     var weeklyNote by remember { mutableStateOf<String?>(null) }
+    var askHome by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(Unit) {
         c.license.refresh(c.sales.demoSalesCount())
+        if (c.settings.getRaw("homeShortcutAsked") == null && com.jnuspro.kasir.util.HomeShortcut.supported(ctx)) {
+            c.settings.putRaw("homeShortcutAsked", "1"); askHome = true
+        }
         runCatching { c.exporter.weeklyIfDue() }.getOrNull()?.let { weeklyNote = "Laporan Excel minggu lalu tersimpan di ${it.location}" }
     }
 
@@ -178,6 +183,13 @@ fun KasirRoot() {
     } else {
         ModalNavigationDrawer(drawerState = drawerState, drawerContent = { ModalDrawerSheet(drawerContainerColor = Espresso) { drawer() } }) { content() }
     }
+    if (askHome) AlertDialog(
+        onDismissRequest = { askHome = false },
+        title = { Text("Tambahkan ikon ke layar utama?") },
+        text = { Text("Supaya Kasir Nusantara mudah dibuka, tambahkan ikonnya di layar utama HP. Setelah ini akan muncul pertanyaan dari HP, tekan \"Tambah\".") },
+        confirmButton = { TextButton({ com.jnuspro.kasir.util.HomeShortcut.request(ctx); askHome = false }) { Text("Tambahkan") } },
+        dismissButton = { TextButton({ askHome = false }) { Text("Nanti saja") } },
+    )
     weeklyNote?.let { AlertDialog(onDismissRequest = { weeklyNote = null }, title = { Text("Ekspor mingguan") }, text = { Text(it) }, confirmButton = { TextButton({ weeklyNote = null }) { Text("OK") } }) }
     if (showBell) NotificationsDialog(alerts, onDismiss = { showBell = false }, onOpen = { dest = it; showBell = false })
 }
