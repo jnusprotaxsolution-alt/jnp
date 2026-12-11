@@ -1,19 +1,18 @@
 package com.jnuspro.kasir
 
-import android.graphics.Bitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /**
  * Demo alur utama di perangkat/emulator Android sungguhan, sambil direkam (scripts/record-demo.sh):
@@ -25,24 +24,35 @@ import java.io.File
 class DemoFlowTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private var n = 0
-    private val outDir by lazy { File(rule.activity.getExternalFilesDir(null), "demo").apply { mkdirs() } }
 
     private fun pause(ms: Long = 1500) { rule.waitForIdle(); Thread.sleep(ms) }
 
     private fun shot(name: String) {
         pause(700)
-        val bmp = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
         n++
-        File(outDir, "%02d-%s.png".format(n, name)).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // screencap dijalankan sebagai user shell sehingga bisa menulis ke /sdcard/Download dan diambil lewat adb pull
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("screencap -p /sdcard/Download/demo/%02d-%s.png".format(n, name)).close()
+        Thread.sleep(800)
     }
 
-    private fun waitText(t: String) = rule.waitUntil(15_000) { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun dumpOnFail(t: String, block: () -> Unit) {
+        try { block() } catch (e: Throwable) {
+            android.util.Log.e("DemoFlow", "Menunggu '$t' gagal. Pohon UI:\n" + rule.onRoot().printToString(Int.MAX_VALUE))
+            shot("GAGAL-" + t.take(20).replace(Regex("[^A-Za-z0-9]"), "_"))
+            throw e
+        }
+    }
+
+    private fun waitText(t: String) = dumpOnFail(t) {
+        rule.waitUntil(20_000) { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
 
     /** Ketuk teks persis; teks berakhiran "…" dicocokkan sebagian (mis. "Bayar Rp…"). */
     private fun tap(label: String, delay: Long = 900) {
         val partial = label.endsWith("…")
         val t = label.removeSuffix("…")
-        rule.waitUntil(15_000) { rule.onAllNodesWithText(t, substring = partial).fetchSemanticsNodes().isNotEmpty() }
+        dumpOnFail(t) { rule.waitUntil(20_000) { rule.onAllNodesWithText(t, substring = partial).fetchSemanticsNodes().isNotEmpty() } }
         rule.onAllNodesWithText(t, substring = partial)[0].performClick()
         pause(delay)
     }

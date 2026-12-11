@@ -33,6 +33,18 @@ jobs:
           emulator-options: -skin 1920x1080 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
           script: bash scripts/record-demo.sh
+      - name: Hasil demo dalam log (base64, untuk diambil tanpa unduh artefak)
+        if: always()
+        run: |
+          if [ -d demo-out ]; then
+            for f in demo-out/screens/*.png; do [ -f "$f" ] && ffmpeg -loglevel error -y -i "$f" -vf scale=1280:-1 -q:v 4 "${f%.png}.jpg"; done
+            [ -f demo-out/demo.mp4 ] && ffmpeg -loglevel error -y -i demo-out/demo.mp4 -vf scale=1280:-2 -c:v libx264 -crf 30 -preset veryfast -an demo-out/demo-kecil.mp4
+            tar czf demo-pack.tgz demo-out/*.txt demo-out/screens/*.jpg demo-out/demo-kecil.mp4 2>/dev/null || true
+            ls -la demo-pack.tgz
+            echo "===DEMO-PACK-BEGIN==="
+            base64 -w 120 demo-pack.tgz
+            echo "===DEMO-PACK-END==="
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
