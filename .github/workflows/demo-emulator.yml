@@ -36,6 +36,7 @@ jobs:
       - name: Hasil demo dalam log (base64, untuk diambil tanpa unduh artefak)
         if: always()
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
           if [ -d demo-out ]; then
             for f in demo-out/screens/*.png; do [ -f "$f" ] && ffmpeg -loglevel error -y -i "$f" -vf scale=1280:-1 -q:v 4 "${f%.png}.jpg"; done
             [ -f demo-out/demo.mp4 ] && ffmpeg -loglevel error -y -i demo-out/demo.mp4 -vf scale=1280:-2 -c:v libx264 -crf 30 -preset veryfast -an demo-out/demo-kecil.mp4

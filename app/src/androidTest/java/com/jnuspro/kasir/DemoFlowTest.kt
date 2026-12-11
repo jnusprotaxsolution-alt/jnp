@@ -61,7 +61,7 @@ class DemoFlowTest {
         pause(2000)
         waitText("Selamat datang")
         shot("pertama-dibuka")
-        tap("Isi data contoh…", 2500)
+        tap("Isi data contoh (Kedai Nusantara)", 2500)
         waitText("Omzet hari ini")
         shot("dashboard-kosong")
 
