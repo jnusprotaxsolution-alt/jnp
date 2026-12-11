@@ -15,7 +15,7 @@ Keunggulan utama: **Resep & HPP otomatis**. Pemilik tahu bukan hanya omzet, teta
 
 Screenshot dibuat otomatis oleh `ScreenshotTest` setiap build CI (artefak `screenshots`).
 
-## Status: Fase 1 (MVP) — fondasi
+## Status: versi 1.0.0
 
 Sudah jalan:
 
@@ -31,6 +31,13 @@ Sudah jalan:
 - **Kerangka lisensi offline**: Kode Perangkat, Kode Aktivasi bertanda tangan Ed25519, mode demo 7 hari / 50 transaksi, deteksi jam HP dimundurkan, Generator Lisensi untuk penjual.
 - **Skema database lengkap** (32 tabel) termasuk tabel fase berikutnya (meja, reservasi, pelanggan, karyawan, absensi, shift kas, supplier, pembelian, opname, notifikasi, log aktivitas) agar update nanti tidak merusak data.
 - Data contoh "Kedai Nusantara" (tombol di Dashboard / Pengaturan).
+- **Baru di 1.0.0**:
+  - **Unduh Excel** (.xlsx, 6 sheet: ringkasan laba rugi, transaksi, item terjual, performa menu, pengeluaran, stok bahan) untuk periode apa pun, plus **ekspor otomatis mingguan** ke `Download/KasirNusantara` setiap Senin (minggu lalu, Senin–Minggu).
+  - **Printer thermal Bluetooth** ESC/POS 58/80 mm: pilih printer yang sudah di-pair, tes cetak, cetak otomatis setelah bayar, logo toko di struk.
+  - **Logo & gambar latar toko** di Pengaturan (logo tampil di menu samping, nota, struk).
+  - **Bunyi "ting"** saat pembayaran berhasil (bisa dimatikan).
+  - **Kategori pengeluaran sendiri** dan **tambah akun kas/bank/e-wallet**.
+  - **Filter tanggal** (pilih rentang sendiri) di Riwayat Transaksi dan Laporan.
 
 ## Rencana fase
 
@@ -80,7 +87,18 @@ Build rilis **menolak** memakai kunci lisensi DEV. Siapkan kunci sendiri sekali 
 ./gradlew assembleRelease -PLICENSE_PUBLIC_KEY=$(cat /path/aman/license-keys/public-key.txt)
 ```
 
-Lalu tanda tangani APK dengan keystore rilis Anda (jangan pernah commit keystore atau `private-key.txt`).
+Tanda tangan APK rilis diambil dari properti (simpan di `~/.gradle/gradle.properties`, **jangan** di repo):
+
+```
+RELEASE_STORE_FILE=/path/aman/kasir-nusantara-rilis.jks
+RELEASE_STORE_PASSWORD=...
+RELEASE_KEY_ALIAS=kasirnusantara
+RELEASE_KEY_PASSWORD=...
+```
+
+Keystore yang sama **wajib** dipakai untuk semua update; kalau hilang, pembeli harus uninstal (data hilang) untuk memasang versi baru. Simpan cadangannya di dua tempat.
+
+Build type `staging` = rilis (R8) bertanda tangan kunci uji, dipakai CI untuk memastikan build ter-obfuscate tetap terbuka normal di emulator.
 
 ## Alur lisensi (100 lisensi)
 
