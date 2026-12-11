@@ -1,0 +1,108 @@
+package com.jnuspro.kasir
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * Demo alur utama di perangkat/emulator Android sungguhan, sambil direkam (scripts/record-demo.sh):
+ * buka aplikasi -> isi data contoh -> transaksi kasir lengkap -> HPP -> laporan -> stok.
+ * Jeda sengaja diberi agar video mudah diikuti.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class DemoFlowTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private var n = 0
+    private val outDir by lazy { File(rule.activity.getExternalFilesDir(null), "demo").apply { mkdirs() } }
+
+    private fun pause(ms: Long = 1500) { rule.waitForIdle(); Thread.sleep(ms) }
+
+    private fun shot(name: String) {
+        pause(700)
+        val bmp = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        n++
+        File(outDir, "%02d-%s.png".format(n, name)).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun waitText(t: String) = rule.waitUntil(15_000) { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Ketuk teks persis; teks berakhiran "…" dicocokkan sebagian (mis. "Bayar Rp…"). */
+    private fun tap(label: String, delay: Long = 900) {
+        val partial = label.endsWith("…")
+        val t = label.removeSuffix("…")
+        rule.waitUntil(15_000) { rule.onAllNodesWithText(t, substring = partial).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText(t, substring = partial)[0].performClick()
+        pause(delay)
+    }
+
+    @Test fun alurUtama() {
+        pause(2000)
+        waitText("Selamat datang")
+        shot("pertama-dibuka")
+        tap("Isi data contoh…", 2500)
+        waitText("Omzet hari ini")
+        shot("dashboard-kosong")
+
+        // Kasir: pesanan lengkap
+        tap("Kasir")
+        waitText("Cari menu")
+        shot("kasir")
+        tap("Nasi Goreng Spesial")
+        tap("Es Teh Manis"); tap("Es Teh Manis")
+        tap("Es Kopi Susu Gula Aren")
+        waitText("Ukuran")
+        tap("Large ·…")
+        tap("Extra shot…")
+        shot("pilih-ukuran-topping")
+        tap("Tambah Rp…", 1200)
+        shot("keranjang")
+        tap("Bayar Rp…", 1200)
+        tap("Uang pas")
+        shot("pembayaran")
+        tap("Konfirmasi", 2000)
+        waitText("Transaksi berhasil")
+        shot("nota")
+        tap("Selesai", 1200)
+
+        // Transaksi kedua supaya laporan lebih berisi
+        tap("Mie Ayam"); tap("Mie Ayam"); tap("Kopi Hitam")
+        tap("Bayar Rp…", 1000); tap("QRIS"); tap("Konfirmasi", 2000)
+        waitText("Transaksi berhasil"); tap("Selesai", 1000)
+
+        tap("Dashboard", 2500)
+        waitText("1. ")
+        shot("dashboard-setelah-transaksi")
+
+        tap("Resep & HPP Menu", 2000)
+        shot("hpp-menu")
+        tap("Es Teh Manis", 2000)
+        waitText("HPP per porsi")
+        shot("resep-es-teh")
+        tap("Tutup", 1200)
+
+        tap("Bahan Baku & Stok", 2000)
+        shot("stok-terpotong")
+
+        tap("Laporan", 2500)
+        waitText("Laba rugi")
+        shot("laporan")
+        rule.onRoot().performTouchInput { swipeUp() }
+        pause(1500)
+        shot("laporan-bawah")
+        rule.onRoot().performTouchInput { swipeUp() }
+        pause(2000)
+        shot("rekap-pajak")
+    }
+}
