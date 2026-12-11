@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# Kunci privat lisensi & keystore rilis TIDAK BOLEH masuk repo
+*.jks
+*.keystore
+!app/debug-shared.keystore
+**/private-key*.txt
+license-keys/
