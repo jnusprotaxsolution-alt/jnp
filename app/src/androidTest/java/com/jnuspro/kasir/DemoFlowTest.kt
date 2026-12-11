@@ -136,7 +136,11 @@ class DemoFlowTest {
         tap("Tutup", 1000)
 
         // Pengaturan: logo, latar, printer, bunyi, ekspor mingguan
-        tap("Pengaturan & Lisensi", 2000)
+        pause(1500)
+        // ketuk ulang bila jendela dialog sebelumnya belum benar-benar tertutup
+        repeat(3) {
+            if (rule.onAllNodesWithText("Logo & latar toko").fetchSemanticsNodes().isEmpty()) tap("Pengaturan & Lisensi", 2500)
+        }
         waitText("Logo & latar toko")
         rule.onNodeWithText("Logo & latar toko").performScrollTo()
         pause(1000)
