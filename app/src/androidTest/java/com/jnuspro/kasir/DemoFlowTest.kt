@@ -137,6 +137,7 @@ class DemoFlowTest {
 
         // Pengaturan: logo, latar, printer, bunyi, ekspor mingguan
         tap("Pengaturan & Lisensi", 2000)
+        waitText("Logo & latar toko")
         rule.onNodeWithText("Logo & latar toko").performScrollTo()
         pause(1000)
         shot("pengaturan-logo-printer")
