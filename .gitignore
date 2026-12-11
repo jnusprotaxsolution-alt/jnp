@@ -9,5 +9,6 @@ captures/
 # Kunci privat lisensi & keystore rilis TIDAK BOLEH masuk repo
 *.jks
 *.keystore
+!app/debug-shared.keystore
 **/private-key*.txt
 license-keys/

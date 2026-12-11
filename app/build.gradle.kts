@@ -24,6 +24,19 @@ android {
         buildConfigField("boolean", "IS_DEV_LICENSE_KEY", (licensePublicKey == devLicensePublicKey).toString())
     }
 
+    signingConfigs {
+        // Kunci debug bersama (bukan rahasia) supaya APK uji dari build mana pun bisa saling memperbarui
+        // tanpa error "Aplikasi tidak terinstal" karena tanda tangan berbeda.
+        getByName("debug") {
+            storeFile = file("debug-shared.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
