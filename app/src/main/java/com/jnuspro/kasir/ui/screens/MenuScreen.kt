@@ -1,5 +1,25 @@
 package com.jnuspro.kasir.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import com.jnuspro.kasir.ui.theme.Cream
+import com.jnuspro.kasir.ui.theme.Line
+import com.jnuspro.kasir.util.MenuPhotos
+import com.jnuspro.kasir.util.rememberMenuPhoto
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -189,6 +209,9 @@ fun MenuScreen() {
 private fun MenuRow(m: MenuItemEntity, variants: List<MenuVariantEntity>, onClick: () -> Unit, onAvailable: (Boolean) -> Unit) {
     SectionCard(modifier = Modifier.clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            rememberMenuPhoto(m.photoUri)?.let {
+                Image(it, null, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop); Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(m.name, style = MaterialTheme.typography.titleSmall)
@@ -223,15 +246,44 @@ private fun MenuEditDialog(
     val variants = remember { mutableStateListOf<VariantRow>().apply { addAll(catalog.variants[m.id].orEmpty().map { VariantRow(it.id, it.name, it.price.toString(), it.recipeId) }) } }
     val groups = remember { mutableStateListOf<Long>().apply { addAll(catalog.refs[m.id].orEmpty()) } }
     var confirmDelete by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf(m.photoUri) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var photoMsg by remember { mutableStateOf<String?>(null) }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val path = MenuPhotos.import(ctx, uri)
+            if (path != null) { if (photo != m.photoUri) MenuPhotos.delete(ctx, photo); photo = path; photoMsg = null } else photoMsg = "Foto tidak bisa dibuka. Coba foto lain."
+        }
+    }
     val valid = name.isNotBlank() && (variants.isNotEmpty() || parseNumber(price) != null) && catalog.categories.any { it.id == categoryId }
 
     FormDialog(if (m.id == 0L) "Menu baru" else "Ubah menu", onDismiss = onDismiss, onSave = {
         if (valid) {
             val vList = variants.filter { it.name.isNotBlank() }.map { MenuVariantEntity(it.id, m.id, it.name.trim(), parseNumber(it.price)?.toLong() ?: 0, it.recipeId) }
             val basePrice = vList.minOfOrNull { it.price } ?: (parseNumber(price)?.toLong() ?: 0)
-            onSave(m.copy(name = name.trim(), description = desc.trim(), price = basePrice, categoryId = categoryId, isFavorite = fav, isAvailable = available), vList, groups.toList())
+            if (m.photoUri != null && m.photoUri != photo) MenuPhotos.delete(ctx, m.photoUri)
+            onSave(m.copy(name = name.trim(), description = desc.trim(), price = basePrice, categoryId = categoryId, isFavorite = fav, isAvailable = available, photoUri = photo), vList, groups.toList())
         }
     }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val img = rememberMenuPhoto(photo)
+            Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Cream).border(1.dp, Line, RoundedCornerShape(12.dp))
+                .clickable { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
+                if (img != null) Image(img, "Foto menu", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Icon(Icons.Default.AddAPhoto, "Tambah foto", tint = Muted)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Foto menu", fontWeight = FontWeight.SemiBold)
+                Text("Tampil di layar Kasir. Pilih dari galeri HP.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(if (photo == null) "Pilih foto" else "Ganti foto") }
+                    if (photo != null) TextButton(onClick = { if (photo != m.photoUri) MenuPhotos.delete(ctx, photo); photo = null }) { Text("Hapus", color = Chili) }
+                }
+                photoMsg?.let { Text(it, color = Chili, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
         TextInput(name, { name = it }, "Nama menu")
         DropdownField("Kategori", catalog.categories, catalog.categories.firstOrNull { it.id == categoryId }, { it.name }, { categoryId = it.id })
         if (catalog.categories.isEmpty()) Text("Buat kategori dulu di tab Kategori.", color = Chili)

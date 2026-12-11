@@ -294,7 +294,9 @@ private fun MenuCard(m: MenuItemEntity, variants: List<MenuVariantEntity>, onCli
     ) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1.5f).background(cardTints[(m.name.hashCode() and 0x7fffffff) % cardTints.size]), contentAlignment = Alignment.Center) {
-                Text(m.name.split(" ").take(2).joinToString("") { it.take(1) }.uppercase(), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Espresso.copy(alpha = 0.55f))
+                val photo = com.jnuspro.kasir.util.rememberMenuPhoto(m.photoUri)
+                if (photo != null) Image(photo, m.name, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else Text(m.name.split(" ").take(2).joinToString("") { it.take(1) }.uppercase(), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Espresso.copy(alpha = 0.55f))
                 if (m.isFavorite) Icon(Icons.Default.Star, null, tint = Chili, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp))
                 if (!m.isAvailable) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
                     Text("HABIS", color = Chili, fontWeight = FontWeight.ExtraBold)
