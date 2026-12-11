@@ -22,7 +22,20 @@ data class AppSettings(
     val costMethod: CostMethod = CostMethod.TERAKHIR,
     val foodCostLimitPct: Double = 45.0,
     val discountLimitPct: Double = 20.0,
-)
+    /** Bunyi "ting" saat pembayaran berhasil */
+    val soundOnPay: Boolean = true,
+    /** Printer thermal Bluetooth */
+    val printerAddress: String = "",
+    val printerName: String = "",
+    val paperMm: Int = 58,
+    val autoPrint: Boolean = false,
+    val printLogo: Boolean = true,
+    /** Ekspor Excel mingguan otomatis ke folder Download */
+    val weeklyExcel: Boolean = true,
+) {
+    val receiptWidth: Int get() = if (paperMm >= 80) 48 else 32
+    val printerDots: Int get() = if (paperMm >= 80) 576 else 384
+}
 
 class SettingsRepository(private val dao: SystemDao) {
     val settings: Flow<AppSettings> = dao.observeSettings().map { list -> parse(list.associate { it.key to it.value }) }
@@ -45,10 +58,15 @@ class SettingsRepository(private val dao: SystemDao) {
             "costMethod" to s.costMethod.name,
             "foodCostLimitPct" to s.foodCostLimitPct.toString(),
             "discountLimitPct" to s.discountLimitPct.toString(),
+            "soundOnPay" to s.soundOnPay.toString(),
+            "printerAddress" to s.printerAddress, "printerName" to s.printerName,
+            "paperMm" to s.paperMm.toString(), "autoPrint" to s.autoPrint.toString(), "printLogo" to s.printLogo.toString(),
+            "weeklyExcel" to s.weeklyExcel.toString(),
         )
         m.forEach { (k, v) -> dao.putSetting(SettingEntity(k, v)) }
     }
 
+    fun rawFlow(key: String): Flow<String?> = dao.observeSettings().map { l -> l.firstOrNull { it.key == key }?.value }
     suspend fun getRaw(key: String): String? = dao.getSettings().firstOrNull { it.key == key }?.value
     suspend fun putRaw(key: String, value: String) = dao.putSetting(SettingEntity(key, value))
 
@@ -80,6 +98,13 @@ class SettingsRepository(private val dao: SystemDao) {
             costMethod = runCatching { CostMethod.valueOf(s("costMethod", d.costMethod.name)) }.getOrDefault(d.costMethod),
             foodCostLimitPct = dbl("foodCostLimitPct", d.foodCostLimitPct),
             discountLimitPct = dbl("discountLimitPct", d.discountLimitPct),
+            soundOnPay = bool("soundOnPay", d.soundOnPay),
+            printerAddress = s("printerAddress", d.printerAddress),
+            printerName = s("printerName", d.printerName),
+            paperMm = m["paperMm"]?.toIntOrNull() ?: d.paperMm,
+            autoPrint = bool("autoPrint", d.autoPrint),
+            printLogo = bool("printLogo", d.printLogo),
+            weeklyExcel = bool("weeklyExcel", d.weeklyExcel),
         )
     }
 }

@@ -145,6 +145,15 @@ interface SaleDao {
     @Query("SELECT * FROM sale WHERE createdAt BETWEEN :from AND :to ORDER BY createdAt DESC")
     fun observeSales(from: Long, to: Long): Flow<List<SaleEntity>>
 
+    @Query("SELECT * FROM sale WHERE createdAt BETWEEN :from AND :to ORDER BY createdAt")
+    suspend fun salesBetween(from: Long, to: Long): List<SaleEntity>
+
+    @Query("SELECT * FROM sale_item WHERE saleId IN (SELECT id FROM sale WHERE createdAt BETWEEN :from AND :to) ORDER BY saleId, id")
+    suspend fun itemsBetween(from: Long, to: Long): List<SaleItemEntity>
+
+    @Query("SELECT * FROM payment WHERE saleId IN (SELECT id FROM sale WHERE createdAt BETWEEN :from AND :to)")
+    suspend fun paymentsBetween(from: Long, to: Long): List<PaymentEntity>
+
     @Query("SELECT * FROM sale WHERE status = 'LUNAS' AND paidAt BETWEEN :from AND :to")
     suspend fun paidSales(from: Long, to: Long): List<SaleEntity>
 
@@ -198,6 +207,9 @@ interface FinanceDao {
 
     @Query("SELECT * FROM cash_transaction WHERE category LIKE 'BIAYA:%' AND createdAt BETWEEN :from AND :to ORDER BY createdAt DESC")
     fun observeExpenses(from: Long, to: Long): Flow<List<CashTransactionEntity>>
+
+    @Query("SELECT * FROM cash_transaction WHERE category LIKE 'BIAYA:%' AND createdAt BETWEEN :from AND :to ORDER BY createdAt")
+    suspend fun expensesBetween(from: Long, to: Long): List<CashTransactionEntity>
 
     @Query("""SELECT category, SUM(CASE WHEN direction = 'KELUAR' THEN amount ELSE -amount END) AS amount
               FROM cash_transaction WHERE category LIKE 'BIAYA:%' AND createdAt BETWEEN :from AND :to GROUP BY category""")

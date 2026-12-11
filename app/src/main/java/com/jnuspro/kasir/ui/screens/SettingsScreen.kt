@@ -1,6 +1,29 @@
 package com.jnuspro.kasir.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.jnuspro.kasir.ui.receiptLogo
+import com.jnuspro.kasir.ui.theme.Cream
+import com.jnuspro.kasir.ui.theme.Line
+import com.jnuspro.kasir.util.Branding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,7 +87,15 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     init { viewModelScope.launch { loaded.value = c.settings.current() } }
 
-    fun save(s: AppSettings) = viewModelScope.launch { c.settings.save(s); loaded.value = s; message.value = "Pengaturan tersimpan." }
+    fun save(s: AppSettings, then: (() -> Unit)? = null) = viewModelScope.launch {
+        c.settings.save(s); loaded.value = s
+        if (then == null) message.value = "Pengaturan tersimpan." else then()
+    }
+    val branding = c.branding
+    fun importImage(kind: Branding.Kind, uri: android.net.Uri) = viewModelScope.launch {
+        message.value = if (c.branding.import(kind, uri)) "Gambar tersimpan." else "Gambar tidak bisa dibuka. Coba pilih gambar lain (JPG/PNG)."
+    }
+    fun paired() = c.printer.paired()
     fun activate(code: String) = viewModelScope.launch {
         message.value = c.license.activate(code, c.sales.demoSalesCount()) ?: "Lisensi aktif. Terima kasih!"
     }
@@ -136,15 +167,94 @@ fun SettingsScreen() {
             }
         }
 
+        BrandingCard(vm)
+
+        SectionCard("Printer struk (thermal Bluetooth)") {
+            val printer = com.jnuspro.kasir.ui.rememberPrintController()
+            var picking by remember { mutableStateOf(false) }
+            val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) picking = true }
+            val ctxP = LocalContext.current
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Printer", style = MaterialTheme.typography.labelSmall, color = Muted)
+                        Text(s.printerName.ifBlank { "Belum dipilih" }, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(onClick = {
+                        val perm = if (android.os.Build.VERSION.SDK_INT >= 31) android.Manifest.permission.BLUETOOTH_CONNECT else null
+                        if (perm != null && androidx.core.content.ContextCompat.checkSelfPermission(ctxP, perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) askPerm.launch(perm) else picking = true
+                    }) { Text(if (s.printerAddress.isBlank()) "Pilih printer" else "Ganti") }
+                }
+                DropdownField("Lebar kertas", listOf(58, 80), s.paperMm, { "$it mm (${if (it >= 80) 48 else 32} karakter)" }, { s = s.copy(paperMm = it) })
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Cetak otomatis setelah bayar", Modifier.weight(1f)); Switch(s.autoPrint, { s = s.copy(autoPrint = it) }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Cetak logo toko di struk", Modifier.weight(1f)); Switch(s.printLogo, { s = s.copy(printLogo = it) }) }
+                OutlinedButton(enabled = s.printerAddress.isNotBlank(), onClick = {
+                    vm.save(s) { printer.print { cc, st -> com.jnuspro.kasir.util.Receipt.escPosText(com.jnuspro.kasir.util.Receipt.testPage(st), st.businessName, st, cc.receiptLogo()) } }
+                }) { Text("Tes cetak") }
+                printer.status.value?.let { Text(it, color = if (it.startsWith("Struk terkirim") || it.startsWith("Mencetak")) Success else Chili, style = MaterialTheme.typography.bodySmall) }
+                Text("Untuk printer thermal Bluetooth ESC/POS 58/80 mm (EPPOS, Panda, Xprinter, Zjiang, iWare, dll). Pasangkan (pair) printer di pengaturan Bluetooth HP dulu, PIN biasanya 0000 atau 1234.",
+                    color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            if (picking) com.jnuspro.kasir.ui.PrinterPickerDialog(vm.paired(), onDismiss = { picking = false }) { p ->
+                s = s.copy(printerAddress = p.address, printerName = p.name); picking = false; vm.save(s)
+            }
+        }
+
+        SectionCard("Kasir & laporan") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Bunyi saat pembayaran selesai", Modifier.weight(1f))
+                    TextButton(onClick = { com.jnuspro.kasir.util.PaySound.play() }) { Text("Dengar") }
+                    Switch(s.soundOnPay, { s = s.copy(soundOnPay = it) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ekspor Excel otomatis tiap minggu")
+                        Text("Setiap Senin, laporan minggu lalu disimpan ke folder Download/KasirNusantara.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(s.weeklyExcel, { s = s.copy(weeklyExcel = it) })
+                }
+            }
+        }
+
         PrimaryButton("Simpan pengaturan", onClick = { vm.save(s) }, modifier = Modifier.padding(vertical = 4.dp))
 
         SectionCard("Data") {
             OutlinedButton(onClick = { confirmSeed = true }) { Text("Isi data contoh (Kedai Nusantara)") }
-            Text("Backup & pulihkan database terenkripsi, printer Bluetooth, dan PIN karyawan hadir di fase 2.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text("Backup & pulihkan database terenkripsi dan PIN karyawan hadir di fase berikutnya.", color = Muted, style = MaterialTheme.typography.bodySmall)
             Text("Versi ${BuildConfig.VERSION_NAME}", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
     }
     if (confirmSeed) ConfirmDialog("Isi data contoh?", "Menu, bahan baku, dan resep contoh akan ditambahkan ke data Anda.", "Tambahkan", { vm.seed() }) { confirmSeed = false }
+}
+
+@Composable
+private fun BrandingCard(vm: SettingsViewModel) {
+    val ver by vm.branding.version.collectAsState()
+    var target by remember { mutableStateOf(Branding.Kind.LOGO) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.importImage(target, it) } }
+    SectionCard("Logo & latar toko") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(Branding.Kind.LOGO to "Logo toko", Branding.Kind.BACKGROUND to "Gambar latar (background)").forEach { (kind, label) ->
+                val img = remember(ver, kind) { vm.branding.load(kind, 600)?.asImageBitmap() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(if (kind == Branding.Kind.LOGO) 64.dp else 96.dp, 64.dp).clip(RoundedCornerShape(10.dp)).background(Cream).border(1.dp, Line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        if (img != null) Image(img, label, Modifier.fillMaxSize(), contentScale = if (kind == Branding.Kind.LOGO) ContentScale.Fit else ContentScale.Crop)
+                        else Icon(Icons.Default.Image, null, tint = Muted)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(label, fontWeight = FontWeight.SemiBold)
+                        Text(if (kind == Branding.Kind.LOGO) "Tampil di menu samping, nota, dan struk cetak." else "Tampil di belakang layar aplikasi & dashboard.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            TextButton(onClick = { target = kind; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(if (img == null) "Pilih gambar" else "Ganti") }
+                            if (img != null) TextButton(onClick = { vm.branding.remove(kind) }) { Text("Hapus", color = Chili) }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

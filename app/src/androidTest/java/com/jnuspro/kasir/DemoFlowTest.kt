@@ -3,7 +3,9 @@ package com.jnuspro.kasir
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
@@ -114,5 +116,32 @@ class DemoFlowTest {
         rule.onRoot().performTouchInput { swipeUp() }
         pause(2000)
         shot("rekap-pajak")
+
+        // Unduh Excel
+        rule.onNodeWithText("Excel periode ini").performScrollTo()
+        tap("Excel periode ini", 2500)
+        waitText("Tersimpan di")
+        shot("unduh-excel")
+
+        // Riwayat dengan filter tanggal
+        tap("Riwayat Transaksi", 2000)
+        tap("Pilih tanggal", 1500)
+        shot("pilih-tanggal")
+        tap("Batal", 1000)
+
+        // Kategori pengeluaran sendiri
+        tap("Kas & Pengeluaran", 2000)
+        tap("Atur kategori", 1500)
+        shot("atur-kategori")
+        tap("Tutup", 1000)
+
+        // Pengaturan: logo, latar, printer, bunyi, ekspor mingguan
+        tap("Pengaturan & Lisensi", 2000)
+        rule.onNodeWithText("Logo & latar toko").performScrollTo()
+        pause(1000)
+        shot("pengaturan-logo-printer")
+        rule.onNodeWithText("Kasir & laporan").performScrollTo()
+        pause(1000)
+        shot("pengaturan-bunyi-excel")
     }
 }

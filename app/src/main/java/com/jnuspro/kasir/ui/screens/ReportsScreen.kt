@@ -48,18 +48,43 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.jnuspro.kasir.ui.components.PrimaryButton
+import com.jnuspro.kasir.ui.theme.Chili
+import com.jnuspro.kasir.ui.theme.Success
 import java.text.DateFormatSymbols
 import com.jnuspro.kasir.util.ID_LOCALE
 
 class ReportsViewModel(private val c: AppContainer) : ViewModel() {
-    val period = MutableStateFlow(Period.HARI_INI)
+    val period = MutableStateFlow<Period?>(Period.HARI_INI)
+    val custom = MutableStateFlow(com.jnuspro.kasir.util.DateRange.today())
     val report = MutableStateFlow<ReportData?>(null)
+    val exported = MutableStateFlow<com.jnuspro.kasir.export.ExportResult?>(null)
+    val exportMsg = MutableStateFlow<String?>(null)
+    val exporter = c.exporter
+
+    fun export(from: Long, to: Long, label: String) = viewModelScope.launch {
+        exportMsg.value = "Membuat file Excel…"
+        runCatching { c.exporter.export(from, to, label) }
+            .onSuccess { exported.value = it; exportMsg.value = "Tersimpan di ${it.location}" }
+            .onFailure { exportMsg.value = "Gagal membuat Excel: ${it.message}" }
+    }
     val settings = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     init {
         viewModelScope.launch {
-            combine(period, c.sales.changes) { p, _ -> p }.collect { p ->
-                val (from, to) = p.range()
+            combine(period, custom, c.sales.changes) { p, r, _ -> p?.range() ?: r }.collect { range ->
+                val (from, to) = range
                 report.value = c.reports.build(from, to)
             }
         }
@@ -73,13 +98,30 @@ fun ReportsScreen() {
     val r by vm.report.collectAsState()
     val settings by vm.settings.collectAsState()
     val wide = LocalConfiguration.current.screenWidthDp >= 900
+    val custom by vm.custom.collectAsState()
+    val exported by vm.exported.collectAsState()
+    val exportMsg by vm.exportMsg.collectAsState()
+    var picking by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(period == null, { picking = true }, label = { Text(if (period == null) rangeLabel(custom) else "Pilih tanggal") },
+                leadingIcon = { Icon(Icons.Default.DateRange, null) })
             Period.entries.forEach { p -> FilterChip(p == period, { vm.period.value = p }, label = { Text(p.label) }) }
         }
         val data = r ?: return@Column
         Text("Periode ${formatDate(data.from)} – ${formatDate(data.to)}", color = Muted, style = MaterialTheme.typography.bodySmall)
+
+        SectionCard("Unduh Excel") {
+            Text("Berisi ringkasan laba rugi, daftar transaksi, item terjual, performa menu, pengeluaran, dan stok bahan.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton("Excel periode ini", icon = Icons.Default.Download, onClick = { vm.export(data.from, data.to, "Laporan") }, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { com.jnuspro.kasir.export.ExcelExporter.lastWeek().let { vm.export(it.first, it.second, "Laporan_Mingguan") } }, modifier = Modifier.weight(1f)) { Text("Minggu lalu") }
+            }
+            exportMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("Gagal")) Chili else Success, modifier = Modifier.padding(top = 6.dp)) }
+            exported?.let { e -> TextButton(onClick = { ctx.startActivity(vm.exporter.shareIntent(e)) }) { Icon(Icons.Default.Share, null); Text("  Bagikan / buka file (WA, Drive, Excel)") } }
+        }
 
         val sections = listOf<@Composable (Modifier) -> Unit>(
             { m -> SalesSummaryCard(data, m) },
@@ -93,8 +135,9 @@ fun ReportsScreen() {
         )
         if (wide) sections.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { pair.forEach { it(Modifier.weight(1f)) } } }
         else sections.forEach { it(Modifier) }
-        Text("Ekspor Excel/PDF dan 14 laporan lengkap menyusul di fase berikutnya.", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text("Ekspor PDF dan 14 laporan lengkap menyusul di fase berikutnya.", color = Muted, style = MaterialTheme.typography.bodySmall)
     }
+    if (picking) DateRangeDialog(custom, onDismiss = { picking = false }) { vm.custom.value = it; vm.period.value = null; picking = false }
 }
 
 @Composable

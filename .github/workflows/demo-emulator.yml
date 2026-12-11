@@ -17,7 +17,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Build APK aplikasi + APK tes
-        run: ./gradlew assembleDebug assembleDebugAndroidTest
+        run: ./gradlew assembleDebug assembleDebugAndroidTest assembleStaging
       - name: Aktifkan KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -40,7 +40,7 @@ jobs:
           if [ -d demo-out ]; then
             for f in demo-out/screens/*.png; do [ -f "$f" ] && ffmpeg -loglevel error -y -i "$f" -vf scale=1280:-1 -q:v 4 "${f%.png}.jpg"; done
             [ -f demo-out/demo.mp4 ] && ffmpeg -loglevel error -y -i demo-out/demo.mp4 -vf scale=1280:-2 -c:v libx264 -crf 30 -preset veryfast -an demo-out/demo-kecil.mp4
-            tar czf demo-pack.tgz demo-out/*.txt demo-out/screens/*.jpg demo-out/demo-kecil.mp4 2>/dev/null || true
+            tar czf demo-pack.tgz demo-out/instrument.txt demo-out/staging*.txt demo-out/screens/*.jpg demo-out/demo-kecil.mp4 2>/dev/null || true
             ls -la demo-pack.tgz
             echo "===DEMO-PACK-BEGIN==="
             base64 -w 120 demo-pack.tgz

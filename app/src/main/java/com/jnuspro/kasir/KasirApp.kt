@@ -17,8 +17,11 @@ class AppContainer(app: Application) {
     val catalog = CatalogRepository(db, settings)
     val sales = SaleRepository(db, catalog)
     val reports = ReportRepository(db, settings)
-    val finance = FinanceRepository(db)
+    val finance = FinanceRepository(db, settings)
     val license = LicenseManager(app)
+    val branding = com.jnuspro.kasir.util.Branding(app)
+    val printer = com.jnuspro.kasir.print.ThermalPrinter(app)
+    val exporter = com.jnuspro.kasir.export.ExcelExporter(app, this)
     fun seeder() = DemoSeeder(catalog)
 }
 

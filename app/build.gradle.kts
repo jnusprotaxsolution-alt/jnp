@@ -17,8 +17,8 @@ android {
         applicationId = "com.jnuspro.kasir"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LICENSE_PUBLIC_KEY", "\"$licensePublicKey\"")
         buildConfigField("boolean", "IS_DEV_LICENSE_KEY", (licensePublicKey == devLicensePublicKey).toString())
@@ -35,6 +35,18 @@ android {
             enableV1Signing = true
             enableV2Signing = true
         }
+        // Kunci rilis RAHASIA milik penjual: tidak pernah masuk git. Diberikan lewat -P atau ~/.gradle/gradle.properties:
+        // RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
+        val relStore = findProperty("RELEASE_STORE_FILE") as String?
+        if (relStore != null) create("release") {
+            storeFile = file(relStore)
+            storePassword = findProperty("RELEASE_STORE_PASSWORD") as String
+            keyAlias = findProperty("RELEASE_KEY_ALIAS") as String
+            keyPassword = (findProperty("RELEASE_KEY_PASSWORD") ?: findProperty("RELEASE_STORE_PASSWORD")) as String
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
     }
 
     buildTypes {
@@ -46,6 +58,15 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+        // Sama seperti rilis (R8/obfuscation) tapi bertanda tangan kunci uji: untuk cek di emulator CI
+        create("staging") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".uji"
+            versionNameSuffix = "-uji"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 

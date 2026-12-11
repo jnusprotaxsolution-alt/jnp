@@ -1,6 +1,16 @@
 package com.jnuspro.kasir.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.jnuspro.kasir.util.Branding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,10 +111,18 @@ fun KasirRoot() {
     var showBell by remember { mutableStateOf(false) }
     val alerts = rememberAlerts()
 
-    LaunchedEffect(Unit) { c.license.refresh(c.sales.demoSalesCount()) }
+    val brandVer by c.branding.version.collectAsState()
+    val background = remember(brandVer) { c.branding.load(Branding.Kind.BACKGROUND)?.asImageBitmap() }
+    val logo = remember(brandVer) { c.branding.load(Branding.Kind.LOGO, 200)?.asImageBitmap() }
+    var weeklyNote by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        c.license.refresh(c.sales.demoSalesCount())
+        runCatching { c.exporter.weeklyIfDue() }.getOrNull()?.let { weeklyNote = "Laporan Excel minggu lalu tersimpan di ${it.location}" }
+    }
 
     val drawer: @Composable () -> Unit = {
-        DrawerContent(dest, settings.businessName) { d -> dest = d; scope.launch { drawerState.close() } }
+        DrawerContent(dest, settings.businessName, logo) { d -> dest = d; scope.launch { drawerState.close() } }
     }
 
     val content: @Composable () -> Unit = {
@@ -136,6 +154,10 @@ fun KasirRoot() {
             },
         ) { pad ->
             Box(Modifier.padding(pad).fillMaxSize()) {
+                if (background != null) {
+                    Image(background, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.86f)))
+                }
                 when (dest) {
                     Dest.DASHBOARD -> DashboardScreen(onNavigate = { dest = it })
                     Dest.POS -> PosScreen()
@@ -156,6 +178,7 @@ fun KasirRoot() {
     } else {
         ModalNavigationDrawer(drawerState = drawerState, drawerContent = { ModalDrawerSheet(drawerContainerColor = Espresso) { drawer() } }) { content() }
     }
+    weeklyNote?.let { AlertDialog(onDismissRequest = { weeklyNote = null }, title = { Text("Ekspor mingguan") }, text = { Text(it) }, confirmButton = { TextButton({ weeklyNote = null }) { Text("OK") } }) }
     if (showBell) NotificationsDialog(alerts, onDismiss = { showBell = false }, onOpen = { dest = it; showBell = false })
 }
 
@@ -170,10 +193,11 @@ private fun LicenseBadge(state: LicenseState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DrawerContent(current: Dest, businessName: String, onSelect: (Dest) -> Unit) {
+private fun DrawerContent(current: Dest, businessName: String, logo: ImageBitmap?, onSelect: (Dest) -> Unit) {
     Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(6.dp).height(28.dp).background(Chili))
+            if (logo != null) Image(logo, "Logo", Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color.White), contentScale = ContentScale.Fit)
+            else Box(Modifier.width(6.dp).height(28.dp).background(Chili))
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("Kasir Nusantara", style = MaterialTheme.typography.titleMedium, color = Color.White)

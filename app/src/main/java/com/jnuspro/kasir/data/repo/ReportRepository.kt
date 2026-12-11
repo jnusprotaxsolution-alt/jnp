@@ -1,6 +1,8 @@
 package com.jnuspro.kasir.data.repo
 
 import com.jnuspro.kasir.data.db.AppDatabase
+import com.jnuspro.kasir.data.db.CashAccountEntity
+import com.jnuspro.kasir.data.db.CashAccountType
 import com.jnuspro.kasir.data.db.CashTransactionEntity
 import com.jnuspro.kasir.data.db.Direction
 import com.jnuspro.kasir.data.db.MenuPerfRow
@@ -12,7 +14,9 @@ import com.jnuspro.kasir.domain.PphMonth
 import com.jnuspro.kasir.domain.PphUmkm
 import com.jnuspro.kasir.util.DateRange
 import java.util.Calendar
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 data class SalesSummary(
     val count: Int,
@@ -115,8 +119,31 @@ class ReportRepository(private val db: AppDatabase, private val settings: Settin
     }
 }
 
-class FinanceRepository(private val db: AppDatabase) {
+class FinanceRepository(private val db: AppDatabase, private val settings: SettingsRepository) {
     private val fin = db.financeDao()
+
+    /** Kategori pengeluaran: bawaan + yang ditambahkan sendiri oleh pemilik (disimpan di pengaturan). */
+    val categories: Flow<List<String>> = settings.rawFlow(KEY_CATEGORIES).map { decode(it) }
+
+    private fun decode(raw: String?) = raw?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: EXPENSE_CATEGORIES
+
+    suspend fun addCategory(name: String) {
+        val n = name.trim().replace('\n', ' ')
+        if (n.isEmpty()) return
+        val cur = decode(settings.getRaw(KEY_CATEGORIES))
+        if (cur.any { it.equals(n, ignoreCase = true) }) return
+        settings.putRaw(KEY_CATEGORIES, (cur + n).joinToString("\n"))
+    }
+
+    suspend fun removeCategory(name: String) {
+        val cur = decode(settings.getRaw(KEY_CATEGORIES)) - name
+        settings.putRaw(KEY_CATEGORIES, cur.ifEmpty { listOf("Lain-lain") }.joinToString("\n"))
+    }
+
+    suspend fun addAccount(name: String, type: CashAccountType, opening: Long) {
+        require(name.isNotBlank())
+        fin.insertAccount(CashAccountEntity(name = name.trim(), type = type, openingBalance = opening))
+    }
     val accounts = fin.observeAccounts()
     val balances = fin.observeBalances()
     fun expenses(from: Long, to: Long) = fin.observeExpenses(from, to)
@@ -127,6 +154,7 @@ class FinanceRepository(private val db: AppDatabase) {
     }
 
     companion object {
+        const val KEY_CATEGORIES = "expenseCategories"
         val EXPENSE_CATEGORIES = listOf("Listrik", "Gas", "Air", "Sewa", "Gaji", "Kebersihan", "Transportasi", "Promosi", "Perawatan", "Lain-lain")
     }
 }

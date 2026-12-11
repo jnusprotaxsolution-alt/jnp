@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.asImageBitmap
+import com.jnuspro.kasir.ui.licensedName
+import com.jnuspro.kasir.ui.receiptLogo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
@@ -170,8 +177,15 @@ class PosViewModel(val c: AppContainer) : ViewModel() {
             )
             val detail = c.sales.detail(id)!!
             val licensedTo = (st as? LicenseState.Active)?.payload?.businessName
-            lastReceipt.value = detail to Receipt.build(detail, s, licensedTo)
+            lastReceipt.value = detail to Receipt.build(detail, s, licensedTo, s.receiptWidth)
             clear()
+            if (s.soundOnPay) com.jnuspro.kasir.util.PaySound.play()
+            if (s.autoPrint && s.printerAddress.isNotBlank() && c.printer.hasPermission() && c.printer.bluetoothOn()) {
+                launch {
+                    c.printer.send(s.printerAddress, Receipt.escPos(detail, s, licensedTo, c.branding.load(com.jnuspro.kasir.util.Branding.Kind.LOGO, 400)))
+                        ?.let { error.value = "Struk belum tercetak: $it" }
+                }
+            }
             c.license.refresh(c.sales.demoSalesCount())
         } catch (e: Exception) {
             error.value = e.message ?: "Transaksi gagal"
@@ -482,27 +496,36 @@ private fun quickCash(total: Long): List<Long> {
 @Composable
 fun ReceiptDialog(d: SaleDetail, text: String, onDismiss: () -> Unit, onVoid: (() -> Unit)? = null) {
     val ctx = LocalContext.current
+    val c = com.jnuspro.kasir.ui.container()
+    val printer = com.jnuspro.kasir.ui.rememberPrintController()
+    val brandVer by c.branding.version.collectAsState()
+    val logo = remember(brandVer) { c.branding.load(com.jnuspro.kasir.util.Branding.Kind.LOGO, 256)?.asImageBitmap() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (d.sale.status.name == "BATAL") "Nota (dibatalkan)" else "Transaksi berhasil") },
         text = {
-            Surface(color = Color(0xFFFFFEFA), border = BorderStroke(1.dp, Line), shape = RoundedCornerShape(8.dp)) {
-                Text(text, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Surface(color = Color(0xFFFFFEFA), border = BorderStroke(1.dp, Line), shape = RoundedCornerShape(8.dp)) {
+                    Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        logo?.let { Image(it, "Logo", Modifier.height(56.dp).padding(bottom = 6.dp)) }
+                        Text(text, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        printer.print { cc, s -> com.jnuspro.kasir.util.Receipt.escPos(d, s, cc.licensedName(), cc.receiptLogo()) }
+                    }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Print, null); Spacer(Modifier.width(6.dp)); Text("Cetak") }
+                    OutlinedButton(onClick = {
+                        val phone = d.sale.customerPhone.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
+                        val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "```\n$text```") }
+                        if (phone.isNotBlank()) intent.putExtra("jid", "$phone@s.whatsapp.net")
+                        ctx.startActivity(Intent.createChooser(intent, "Kirim nota"))
+                    }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Kirim WA") }
+                }
+                printer.status.value?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("Struk terkirim") || it.startsWith("Mencetak")) Success else Chili, modifier = Modifier.padding(top = 6.dp)) }
             }
         },
-        confirmButton = {
-            Row {
-                if (onVoid != null && d.sale.status.name != "BATAL") TextButton(onClick = onVoid) { Text("Batalkan", color = Chili) }
-                TextButton(onClick = onDismiss) { Text("Selesai") }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                val phone = d.sale.customerPhone.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
-                val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "```\n$text```") }
-                if (phone.isNotBlank()) intent.putExtra("jid", "$phone@s.whatsapp.net")
-                ctx.startActivity(Intent.createChooser(intent, "Kirim nota"))
-            }) { Text("Kirim nota (WA)") }
-        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Selesai") } },
+        dismissButton = { if (onVoid != null && d.sale.status.name != "BATAL") TextButton(onClick = onVoid) { Text("Batalkan transaksi", color = Chili) } },
     )
 }

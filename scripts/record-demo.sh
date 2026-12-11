@@ -21,4 +21,18 @@ adb pull /sdcard/Download/demo/. $OUT/screens/ || true
 adb logcat -d > $OUT/logcat.txt || true
 grep -E "DemoFlow|AndroidRuntime|FATAL" -A3 $OUT/logcat.txt | head -300 || true
 ls -la $OUT $OUT/screens || true
+
+# Uji asap build gaya rilis (R8/obfuscation): harus terbuka tanpa crash
+STG=app/build/outputs/apk/staging/app-staging.apk
+if [ -f $STG ]; then
+  adb logcat -c
+  adb install -r $STG
+  adb shell am start -W -n com.jnuspro.kasir.uji/com.jnuspro.kasir.MainActivity
+  sleep 10
+  adb shell screencap -p /sdcard/Download/staging.png && adb pull /sdcard/Download/staging.png $OUT/screens/99-build-rilis-terbuka.png || true
+  PID=$(adb shell pidof com.jnuspro.kasir.uji | tr -d '\r')
+  adb logcat -d | grep -E "FATAL|AndroidRuntime: " -A8 > $OUT/staging-crash.txt || true
+  echo "pid=$PID" | tee $OUT/staging.txt
+  [ -n "$PID" ] || { echo "BUILD RILIS CRASH"; cat $OUT/staging-crash.txt; exit 1; }
+fi
 grep -q "OK (1 test)" $OUT/instrument.txt
